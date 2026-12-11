@@ -363,11 +363,44 @@ pdf.addImage(c.toDataURL("image/jpeg",0.95),"JPEG",0,0,210,297);
 pdf.save(fname()+".pdf");
 }).then(function(){say("PDF saved.")},fail);
 });
+function showImagePreview(blob){
+ var url=URL.createObjectURL(blob),overlay=document.createElement("div");
+ overlay.style.cssText="position:fixed;inset:0;z-index:99999;background:rgba(15,22,34,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:18px;gap:14px";
+ var note=document.createElement("div");
+ note.textContent="Press and hold the invoice image, then choose Save to Photos.";
+ note.style.cssText="color:#fff;font:600 15px/1.45 Arial,sans-serif;text-align:center;max-width:340px";
+ var img=document.createElement("img");
+ img.src=url;img.alt="MK Studio invoice";img.style.cssText="display:block;max-width:100%;max-height:76vh;object-fit:contain;background:#fff";
+ var close=document.createElement("button");
+ close.type="button";close.textContent="Close";close.style.cssText="border:0;border-radius:8px;padding:11px 24px;background:#fff;color:#202733;font:600 15px Arial,sans-serif";
+ close.addEventListener("click",function(){URL.revokeObjectURL(url);overlay.remove();say("You can use Download image again whenever you need.")});
+ overlay.appendChild(note);overlay.appendChild(img);overlay.appendChild(close);document.body.appendChild(overlay);
+}
 $("dlimg").addEventListener("click",function(){
-say("Preparing image...");
-shot().then(function(c){return new Promise(function(res,rej){c.toBlob(function(b){b?res(b):rej(new Error("blob"))},"image/png")})}).then(function(b){
-var u=URL.createObjectURL(b),a=document.createElement("a");a.href=u;a.download=fname()+".png";document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},4000);say("Image saved.");
-}).catch(fail);
+ say("Preparing image...");
+ if(typeof window.html2canvas!=="function"){say("The image tool did not load. Check your internet connection and reload the page.");return}
+ shot().then(function(c){
+  return new Promise(function(res,rej){c.toBlob(function(b){b?res(b):rej(new Error("Could not create image"))},"image/png")});
+ }).then(async function(blob){
+  var fileName=fname()+".png";
+  // iPhone/iPad Safari: use the native share sheet so the user can choose Save Image.
+  try{
+   var file=new File([blob],fileName,{type:"image/png"});
+   if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
+    await navigator.share({files:[file],title:"MK Studio Invoice"});
+    say("Image shared. Choose Save Image in the iPhone share sheet to save it to Photos.");
+    return;
+   }
+  }catch(e){
+   if(e&&e.name==="AbortError"){say("Image sharing cancelled.");return}
+  }
+  // Fallback for browsers that cannot share image files: show a preview for long-press saving.
+  showImagePreview(blob);
+  say("Image ready. Press and hold it, then choose Save to Photos.");
+ }).catch(function(e){
+  console.error("Invoice image export failed:",e);
+  say("Could not create the image. Please reload the page and try again.");
+ });
 });
 var payt=$("payt");try{var pv=localStorage.getItem("mk_pay_v2");if(pv)payt.value=pv}catch(x){}
 payt.addEventListener("input",function(){fit(payt);try{localStorage.setItem("mk_pay_v2",payt.value)}catch(x){}});
